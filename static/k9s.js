@@ -1,6 +1,6 @@
 // The keyboard, as in k9s: j/k or the arrows move the cursor, enter opens the
 // row, esc goes back, 0-3 switch views, ":" takes a command and "/" filters.
-// Plus a few things k9s users will try: ?, l, s, ctrl-d and :skin.
+// Plus a few things k9s users will try: ?, l, s, ctrl-d, ctrl-k and :skin.
 // Without this file every row and key hint is still an ordinary link.
 (function () {
 	var rows = Array.prototype.slice.call(document.querySelectorAll("[data-nav] tbody tr"));
@@ -10,6 +10,11 @@
 	var flash = document.querySelector(".flash");
 	var back = document.body.getAttribute("data-back");
 	var skins = ["stock", "dracula", "gruvbox", "solarized", "nord"];
+	var konami = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
+	var kpos = 0;
+	// Numbers from content/cv.ini. Keep the two in step.
+	var asm = [["median_sad8_ssse3", "4.9x"], ["median_sad16_ssse3", "6.2x"], ["transform_4x4_luma_avx", "4.4x"]];
+	var commits = 132;
 	var commands = {
 		projects: "/", project: "/", proj: "/", pods: "/", po: "/",
 		blog: "/blog/", posts: "/blog/", logs: "/blog/",
@@ -91,7 +96,7 @@
 	}
 
 	function skin(name) {
-		if (skins.indexOf(name) < 0) {
+		if (skins.indexOf(name) < 0 && name !== "diablo") {
 			say("Boom!! no such skin, try: " + skins.join(", "), "err");
 			return;
 		}
@@ -100,7 +105,26 @@
 		else
 			document.documentElement.dataset.skin = name;
 		try { localStorage.setItem("skin", name); } catch (e) {}
-		say("Skin " + name + " loaded");
+		say(name === "diablo" ? "Stay awhile and listen" : "Skin " + name + " loaded");
+	}
+
+	function stored(key) {
+		try { return localStorage.getItem(key); } catch (e) { return null; }
+	}
+
+	// The dissertation is an unidentified item until someone runs identify in the shell.
+	function reveal(now) {
+		if (!now && !stored("identified"))
+			return;
+		document.querySelectorAll(".describe .y-val").forEach(function (v) {
+			if (v.textContent === "Unidentified Tome") {
+				v.textContent = "prooflint";
+				v.classList.add("identified");
+				document.title = document.title.replace("Unidentified Tome", "prooflint");
+			} else if (/Still being identified\.$/.test(v.textContent)) {
+				v.textContent = v.textContent.replace("Still being identified.", "Identified.");
+			}
+		});
 	}
 
 	function help() {
@@ -111,7 +135,7 @@
 			["GENERAL", [[":", "command"], ["/", "filter"], ["?", "this help"], ["esc", "back"],
 				[":skin", skins.join(" | ")], [":q", "quit"]]],
 			["NAVIGATION", [["j", "down"], ["k", "up"], ["enter", "open"], ["l", "logs"],
-				["s", "shell into marcos"], ["ctrl-d", "delete"]]],
+				["s", "shell into marcos"], ["ctrl-d", "delete"], ["ctrl-k", "kill"]]],
 		];
 		var grid = el("div", "help-grid");
 		cols.forEach(function (c) {
@@ -144,6 +168,70 @@
 		});
 		box.appendChild(buttons);
 		buttons.firstChild.focus();
+	}
+
+	// ctrl-k: the pod dies, the deployment brings it back. Restarts last for the session.
+	function kill() {
+		var row = shown()[cur];
+		var heads = row ? row.closest("table").querySelectorAll("th") : [];
+		var col = -1;
+		for (var i = 0; i < heads.length; i++)
+			if (heads[i].textContent.indexOf("STATUS") === 0)
+				col = i;
+		if (col < 0 || !row.querySelector('a[href^="/projects/"]'))
+			return false;
+		if (row.dataset.killing)
+			return true;
+		var name = row.querySelector("td").textContent.trim();
+		var id = "restarts-" + ((row.querySelector("a") || {}).href || name);
+		var cell = row.children[col];
+		var was = [cell.textContent, (row.className.match(/st-\w+/) || [""])[0]];
+		function state(text, cls) {
+			cell.textContent = text;
+			row.className = row.className.replace(/st-\w+/, cls);
+		}
+		row.dataset.killing = "1";
+		state("Terminating", "st-err");
+		say("Killing " + name, "warn");
+		setTimeout(function () { state("ContainerCreating", "st-new"); }, 1500);
+		setTimeout(function () {
+			var n = 1;
+			try {
+				n = Number(sessionStorage.getItem(id) || 0) + 1;
+				sessionStorage.setItem(id, n);
+			} catch (e) {}
+			state(was[0], was[1]);
+			delete row.dataset.killing;
+			say(name + " is back, restarts: " + n);
+		}, 3200);
+		return true;
+	}
+
+	// :popeye, the cluster linter k9s ships with. Here it grades the site.
+	function popeye() {
+		var box = dialog("Popeye", "shell");
+		var out = el("pre", "shell-out");
+		box.appendChild(out);
+		function line(name, level, note) {
+			var dots = new Array(Math.max(3, 28 - name.length)).join(".");
+			out.appendChild(el("span", "dim", "  " + name + " " + dots + " "));
+			out.appendChild(el("span", level === "OK" ? "ok" : "fetch", level + (note ? "  " + note : "") + "\n"));
+		}
+		fetch("/shell.json").then(function (r) { return r.json(); }).then(function (d) {
+			var warns = 1;
+			out.appendChild(el("span", "echo", "PODS (" + d.projects.length + " scanned)\n"));
+			d.projects.forEach(function (x) {
+				var stuck = x.status === "ContainerCreating";
+				warns += stuck ? 1 : 0;
+				line(x.id, stuck ? "WARN" : "OK", stuck ? "still creating" : "");
+			});
+			out.appendChild(el("span", "echo", "NODES\n"));
+			line("optiplex-7040", "WARN", "control plane down 17 hours on 1 Nov");
+			var score = Math.round(100 * (1 - warns / (d.projects.length + 1)));
+			out.appendChild(el("span", "echo", "\nScore " + score + ", grade " + (score >= 90 ? "A" : score >= 80 ? "B" : "C") + "\n"));
+		}).catch(function () {
+			out.appendChild(el("span", "err", "popeye: the cluster did not answer\n"));
+		});
 	}
 
 	// s: kubectl exec into marcos. A pretend shell over /shell.json.
@@ -237,6 +325,34 @@
 				print("marcos is not in the sudoers file. This incident will be reported.", "err");
 			} else if (c === "rm") {
 				print("rm: refusing. The homelab already lost a control plane this week.", "err");
+			} else if (c === "identify" && /^(the )?(unidentified )?(tome|isabelle)$/i.test(arg)) {
+				if (stored("identified")) {
+					print("Already identified: prooflint");
+				} else {
+					try { localStorage.setItem("identified", "1"); } catch (e) {}
+					print("You read a scroll of identify.", "dim");
+					print("Unidentified Tome -> prooflint", "fetch");
+					print("Unique Tome. A proof linter that checks every suggestion with the prover.");
+					reveal(true);
+				}
+			} else if (c === "identify") {
+				print(arg ? "identify: nothing unidentified called " + arg :
+					stored("identified") ? "identify: nothing left to identify" : "identify what? One item in projects/ is still unidentified.", "err");
+			} else if (c === "checkasm") {
+				print("checkasm: using random seed " + Math.floor(Math.random() * 4294967296));
+				print("SSSE3:\n - median_sad8            [OK]\n - median_sad16           [OK]\nSSE2, AVX:\n - transform_4x4_luma     [OK]", "ok");
+				if (/--bench/.test(arg))
+					asm.forEach(function (a) { print((a[0] + ":").padEnd(26) + a[1] + " over C", "fetch"); });
+				else
+					print("Try --bench", "dim");
+			} else if (c === "ffmpeg" || c === "ffprobe") {
+				print(c + " version N-marcos Copyright (c) 2000-" + new Date().getFullYear() + " the FFmpeg developers\n" +
+					"  " + commits + " of the commits in here are mine\n" +
+					"  configuration: --enable-x86asm --enable-fate --disable-sleep");
+			} else if ((c === "python" || c === "python3") && /import keras/.test(arg)) {
+				print("Using MLX backend.");
+			} else if (c === "python" || c === "python3") {
+				print("No REPL in this pod. Try: python -c \"import keras\"", "dim");
 			} else if (c === "kubectl" || c === "k9s") {
 				print("You are already inside it.");
 			} else if (c === "vim" || c === "vi" || c === "nvim") {
@@ -304,6 +420,8 @@
 					skin(words[1] || "stock");
 				else if (c === "help" || c === "?")
 					help();
+				else if (c === "popeye")
+					popeye();
 				else if (c === "q" || c === "q!" || c === "quit" || c === "exit")
 					say("You can't quit, there's a deploy in flight", "warn");
 				else if (c)
@@ -322,10 +440,20 @@
 			return;
 		}
 		var k = e.key;
+		if (k === konami[kpos])
+			kpos++;
+		else if (kpos !== 2 || k !== konami[0])
+			kpos = k === konami[0] ? 1 : 0;
+		if (kpos === konami.length) {
+			kpos = 0;
+			skin(document.documentElement.dataset.skin === "diablo" ? "stock" : "diablo");
+		}
 		if (e.ctrlKey) {
 			if (k === "d") {
 				e.preventDefault();
 				remove();
+			} else if (k === "k" && kill()) {
+				e.preventDefault();
 			}
 			return;
 		}
@@ -381,6 +509,7 @@
 
 	if (rows.length)
 		select(0);
+	reveal();
 
 	console.log("%c __  __\n|  \\/  | __ _ _ __ ___ ___  ___\n| |\\/| |/ _` | '__/ __/ _ \\/ __|\n| |  | | (_| | | | (_| (_) \\__ \\\n|_|  |_|\\__,_|_|  \\___\\___/|___/",
 		"color:#ffa500;font-family:monospace");

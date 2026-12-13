@@ -33,6 +33,11 @@
 	--bg: #2e3440; --fg: #81a1c1; --label: #d08770; --white: #eceff4; --num: #b48ead; --aqua: #88c0d0;
 	--papaya: #ebcb8b; --steel: #5e81ac; --done: #4c566a; --modify: #a3be8c; --new: #8fbcbb; --err: #bf616a; --cadet: #81a1c1;
 }
+/* Not in the :skin list. */
+:root[data-skin=diablo] {
+	--bg: #0b0806; --fg: #c7b377; --label: #ffa800; --white: #d8d0c0; --num: #ffff64; --aqua: #e0503c;
+	--papaya: #ffff64; --steel: #8c8c8c; --done: #8c8c8c; --modify: #00c400; --new: #6969ff; --err: #ff4d4d; --cadet: #948064;
+}
 
 * { box-sizing: border-box; }
 
@@ -155,6 +160,7 @@ pre { margin: 0; font: inherit; }
 .y-dash { color: var(--white); }
 .y-none { color: var(--done); }
 .describe a { color: var(--fg); }
+.describe .identified { color: var(--label); }
 
 /* logs view, for blog posts */
 .logs { max-width: 100ch; color: var(--white); }

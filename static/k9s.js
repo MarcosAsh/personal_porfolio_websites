@@ -290,7 +290,7 @@
 				data.posts.forEach(function (x) { print(x.slug); });
 			} else if (c === "cat" && arg === "README.md") {
 				print(data.tagline);
-				print("Type help for commands. Recruiters, try: sudo hire-me", "dim");
+				print("Type help for commands.", "dim");
 			} else if (c === "cat" && arg === "cv.yaml") {
 				print("kind: Person\nname: " + data.name + "\nprojects: " + p.length + "\nfull version: :about", "yaml");
 			} else if (c === "cd" || c === "open") {
@@ -513,6 +513,6 @@
 
 	console.log("%c __  __\n|  \\/  | __ _ _ __ ___ ___  ___\n| |\\/| |/ _` | '__/ __/ _ \\/ __|\n| |  | | (_| | | | (_| (_) \\__ \\\n|_|  |_|\\__,_|_|  \\___\\___/|___/",
 		"color:#ffa500;font-family:monospace");
-	console.log("%cYou opened the console, so you are my kind of person. Press s on the page and try sudo hire-me, or just email me.",
+	console.log("%cYou opened the console, so you are my kind of person. Press s on the page for a shell, or just email me.",
 		"color:#00ffff;font-family:monospace");
 })();
